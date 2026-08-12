@@ -266,6 +266,86 @@
   }
   footer .sig .mini-heart { color: var(--candle); display: inline-block; animation: heartbeat 2.6s ease-in-out infinite; }
 
+  /* ── Ekran otwierania (przesuń, żeby otworzyć) ── */
+  body.locked { overflow: hidden; }
+  .intro {
+    position: fixed; inset: 0;
+    z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .intro.gone { display: none; }
+  .intro-panel {
+    position: absolute; top: 0; bottom: 0;
+    width: 50.5%;
+    background:
+      radial-gradient(ellipse 160% 60% at 50% 0%, rgba(233,180,92,.13), transparent 60%),
+      var(--ink);
+    transition: transform .95s cubic-bezier(.75, 0, .25, 1);
+  }
+  .intro-panel.left  { left: 0; }
+  .intro-panel.right { right: 0; }
+  .intro.open .intro-panel.left  { transform: translateX(-102%); }
+  .intro.open .intro-panel.right { transform: translateX(102%); }
+  .intro-content {
+    position: relative; z-index: 2;
+    text-align: center;
+    padding: 1rem;
+    transition: opacity .35s ease;
+  }
+  .intro.open .intro-content { opacity: 0; pointer-events: none; }
+  .intro-names {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(2rem, 8vw, 3.6rem);
+  }
+  .intro-names .amp { color: var(--rose); font-size: .8em; margin: 0 .12em; }
+  .slide {
+    position: relative;
+    width: min(320px, 82vw);
+    height: 58px;
+    margin: 2.4rem auto 0;
+    border-radius: 29px;
+    background: rgba(32,26,43,.9);
+    border: 1px solid var(--ink-3);
+    overflow: hidden;
+    user-select: none;
+  }
+  .slide:focus-visible { outline: 2px solid var(--candle); outline-offset: 3px; }
+  .slide-text {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-left: 2.2rem;
+    font-family: var(--sans);
+    font-size: .78rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, var(--muted) 35%, var(--cream) 50%, var(--muted) 65%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 2.6s linear infinite;
+  }
+  @keyframes shimmer {
+    from { background-position: 120% 0; }
+    to   { background-position: -80% 0; }
+  }
+  .slide-knob {
+    position: absolute; left: 4px; top: 4px;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, var(--candle-2), var(--candle));
+    color: #17131e;
+    font-family: var(--sans);
+    font-size: 1.35rem;
+    display: flex; align-items: center; justify-content: center;
+    cursor: grab;
+    touch-action: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.4), 0 0 22px rgba(233,180,92,.35);
+  }
+  .slide-knob:active { cursor: grabbing; }
+
   /* ── Reveal przy scrollu ── */
   .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s ease; }
   .reveal.in { opacity: 1; transform: none; }
@@ -278,7 +358,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .hero-scroll, .amp, .mini-heart { animation: none !important; }
+    .hero-scroll, .amp, .mini-heart, .slide-text { animation: none !important; }
+    .slide-text { color: var(--muted); background: none; }
+    .intro-panel, .intro-content { transition: none; }
     .reveal { opacity: 1; transform: none; transition: none; }
     .shot { transition: none; }
     html { scroll-behavior: auto; }
@@ -286,6 +368,19 @@
 </style>
 
 <canvas id="fireflies" aria-hidden="true"></canvas>
+
+<div class="intro" id="intro">
+  <div class="intro-panel left"></div>
+  <div class="intro-panel right"></div>
+  <div class="intro-content">
+    <p class="eyebrow">5 sierpnia 2026 · Londyn</p>
+    <div class="intro-names">Daniel <span class="amp">&amp;</span> Oliwia</div>
+    <div class="slide" id="slide" role="slider" tabindex="0" aria-label="Przesuń, żeby otworzyć stronę" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="slide-text">przesuń, żeby otworzyć</div>
+      <div class="slide-knob" id="knob" aria-hidden="true">→</div>
+    </div>
+  </div>
+</div>
 
 <div class="page">
 
@@ -389,7 +484,58 @@
 </style>
 
 <script>
-  // ── Licznik od 6 sierpnia 2026 ──
+  // ── Ekran otwierania: przesuń suwak do końca ──
+  (function () {
+    const intro = document.getElementById("intro");
+    const slide = document.getElementById("slide");
+    const knob = document.getElementById("knob");
+    document.body.classList.add("locked");
+
+    let dragging = false, startX = 0, knobX = 0;
+    const maxX = () => slide.clientWidth - knob.offsetWidth - 8;
+
+    function setX(x) {
+      knobX = Math.max(0, Math.min(maxX(), x));
+      knob.style.transform = "translateX(" + knobX + "px)";
+      slide.setAttribute("aria-valuenow", Math.round(knobX / maxX() * 100));
+    }
+
+    function unlock() {
+      if (intro.classList.contains("open")) return;
+      intro.classList.add("open");
+      document.body.classList.remove("locked");
+      setTimeout(() => intro.classList.add("gone"), 1000);
+    }
+
+    knob.addEventListener("pointerdown", e => {
+      dragging = true;
+      startX = e.clientX - knobX;
+      knob.setPointerCapture(e.pointerId);
+    });
+    knob.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      setX(e.clientX - startX);
+      if (knobX >= maxX()) { dragging = false; unlock(); }
+    });
+    function drop() {
+      if (!dragging) return;
+      dragging = false;
+      if (knobX < maxX()) {
+        knob.style.transition = "transform .3s ease";
+        setX(0);
+        setTimeout(() => { knob.style.transition = ""; }, 300);
+      }
+    }
+    knob.addEventListener("pointerup", drop);
+    knob.addEventListener("pointercancel", drop);
+
+    slide.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight") { setX(knobX + maxX() / 8); if (knobX >= maxX()) unlock(); e.preventDefault(); }
+      if (e.key === "ArrowLeft")  { setX(knobX - maxX() / 8); e.preventDefault(); }
+    });
+  })();
+
+  // ── Licznik od 5 sierpnia 2026 ──
   const START = new Date(2026, 7, 5, 0, 0, 0); // miesiące od zera: 7 = sierpień
   const $ = id => document.getElementById(id);
 
